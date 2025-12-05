@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mejorador de Imagen con IA</title>
+    <!-- Carga de Tailwind CSS para un diseño moderno y responsivo -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+
+    <!-- ============================================== -->
+    <!-- ESTILOS CSS (Internal CSS) -->
+    <!-- ============================================== -->
+    <style>
+        /* Define la fuente principal y el color de fondo para la aplicación */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7fafc;
+        }
+        /* Oculta el input de archivo para poder usar un botón personalizado */
+        #imageUpload {
+            display: none;
+        }
+        /* Asegura que el contenedor de la imagen tenga un tamaño visible */
+        #processedImageContainer {
+            min-height: 200px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden; /* Evita desbordamiento si la imagen es demasiado grande temporalmente */
+        }
+        /* Asegura que la imagen no exceda el tamaño del contenedor */
+        #processedImage {
+            max-width: 100%;
+            height: auto;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4">
+
+    <!-- ============================================== -->
+    <!-- ESTRUCTURA HTML -->
+    <!-- ============================================== -->
+    <div class="w-full max-w-xl bg-white rounded-xl shadow-2xl p-6 md:p-8">
+        <h1 class="text-3xl font-bold text-gray-800 mb-2 text-center">Mejorador de Imagen con IA</h1>
+        <p class="text-gray-500 mb-6 text-center">Sube tu foto para que la Inteligencia Artificial la mejore, la haga más nítida y la escale.</p>
+
+        <!-- Contenedor para la subida de archivos -->
+        <div class="mb-6 flex flex-col items-center">
+            <label for="imageUpload" id="uploadLabel" class="cursor-pointer bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-6 rounded-lg shadow-lg transition duration-300 transform hover:scale-105">
+                Subir Foto
+            </label>
+            <input type="file" id="imageUpload" accept="image/jpeg, image/png" onchange="previewImage(event)">
+            <p id="fileNameDisplay" class="mt-3 text-sm text-gray-600 italic hidden"></p>
+        </div>
+
+        <!-- Área de visualización y procesamiento -->
+        <div id="displayArea" class="mt-4">
+            <h2 id="imageTitle" class="text-xl font-semibold text-gray-700 mb-3 hidden">Imagen Procesada:</h2>
+            <div id="processedImageContainer" class="bg-gray-100 p-4 rounded-lg border-2 border-dashed border-gray-300">
+                <!-- Aquí se muestra la imagen mejorada o el indicador de carga -->
+                <img id="processedImage" class="max-w-full h-auto rounded-md shadow-md hidden" alt="Imagen mejorada por IA">
+            </div>
+        </div>
+
+        <!-- Contenedor de mensajes y botón de procesamiento -->
+        <div id="processArea" class="hidden mt-6">
+            <p id="messageBox" class="text-center text-sm text-yellow-600 bg-yellow-100 p-3 rounded-lg mb-4 hidden"></p>
+
+            <button id="processButton" onclick="enhanceAndDownload()" disabled class="w-full bg-green-500 hover:bg-green-600 text-white font-bold py-3 rounded-lg shadow-xl transition duration-300 disabled:opacity-50">
+                Mejorar con IA y Descargar
+            </button>
+            <p id="errorMessage" class="text-center text-sm text-red-600 mt-4 hidden"></p>
+        </div>
+    </div>
+
+    <!-- ============================================== -->
+    <!-- LÓGICA JAVASCRIPT -->
+    <!-- ============================================== -->
+    <script>
+        // Variables de Elementos del DOM
+        const imageUpload = document.getElementById('imageUpload');
+        const processArea = document.getElementById('processArea');
+        const processButton = document.getElementById('processButton');
+        const messageBox = document.getElementById('messageBox');
+        const errorMessage = document.getElementById('errorMessage');
+        const fileNameDisplay = document.getElementById('fileNameDisplay');
+        const uploadLabel = document.getElementById('uploadLabel');
+        const processedImage = document.getElementById('processedImage');
+        const processedImageContainer = document.getElementById('processedImageContainer');
+        const imageTitle = document.getElementById('imageTitle');
+
+        let currentImageMimeType = '';
+        let currentImageBase64 = '';
+
+        // Función para mostrar mensajes de error
+        function displayError(message) {
+            errorMessage.textContent = message;
+            errorMessage.classList.remove('hidden');
+            messageBox.classList.add('hidden');
+        }
+
+        // Función auxiliar para convertir File a Base64
+        function fileToBase64(file) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    // Extraer solo la parte Base64 (después de la coma)
+                    const base64Data = e.target.result.split(',')[1];
+                    resolve(base64Data);
+                };
+                reader.onerror = (error) => reject(error);
+                reader.readAsDataURL(file);
+            });
+        }
+        
+        // 1. Maneja la subida del archivo y lo prepara para la IA
+        async function previewImage(event) {
+            const file = event.target.files[0];
+            if (!file) {
+                fileNameDisplay.classList.add('hidden');
+                processedImage.classList.add('hidden');
+                processArea.classList.add('hidden');
+                processButton.disabled = true;
+                return;
+            }
+
+            // Validar que el archivo sea JPG o PNG
+            if (file.type !== 'image/jpeg' && file.type !== 'image/png') {
+                displayError('Formato de archivo no soportado. Por favor, sube un JPEG o PNG.');
+                return;
+            }
+
+            // Muestra el nombre del archivo
+            fileNameDisplay.textContent = `Archivo seleccionado: ${file.name}`;
+            fileNameDisplay.classList.remove('hidden');
+
+            try {
+                // Prepara la imagen para el envío a la API
+                currentImageBase64 = await fileToBase64(file);
+                currentImageMimeType = file.type;
+
+                // Actualiza la UI
+                processArea.classList.remove('hidden');
+                imageTitle.classList.add('hidden');
+                processedImage.classList.add('hidden');
+                processedImage.src = '';
+
+                messageBox.textContent = '¡Imagen lista! Presiona el botón para procesar con la IA.';
+                messageBox.classList.remove('hidden');
+                errorMessage.classList.add('hidden');
+                processButton.disabled = false;
+                uploadLabel.textContent = 'Subir otra Foto';
+                
+            } catch (error) {
+                displayError('Error al leer el archivo.');
+                processButton.disabled = true;
+            }
+        }
+
+        // Función para manejar la llamada a la API con reintentos (Exponential Backoff)
+        async function fetchWithRetry(url, options, maxRetries = 3) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetch(url, options);
+                    if (!response.ok) {
+                        throw new Error(`Error HTTP: ${response.status}`);
+                    }
+                    return response;
+                } catch (error) {
+                    // Espera con backoff exponencial antes de reintentar
+                    if (i < maxRetries - 1) {
+                        await new Promise(resolve => setTimeout(resolve, 1000 * (2 ** i)));
+                    } else {
+                        throw new Error("La solicitud falló después de múltiples reintentos.");
+                    }
+                }
+            }
+        }
+
+
+        // 2. Aplica el proceso de mejora usando la IA y descarga el archivo
+        async function enhanceAndDownload() {
+            if (!currentImageBase64) {
+                displayError('Por favor, primero sube una imagen.');
+                return;
+            }
+
+            processButton.disabled = true;
+            
+            // Mostrar indicador de carga
+            processedImageContainer.innerHTML = `<p id="loadingMessage" class="text-center text-lg text-blue-600 py-10">
+                <svg class="animate-spin h-5 w-5 mr-3 inline-block" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                Procesando con la Inteligencia Artificial, esto puede tardar unos segundos...
+            </p>`;
+            messageBox.classList.add('hidden');
+            errorMessage.classList.add('hidden');
+
+            const apiKey = ""; // La clave se proporciona automáticamente
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image-preview:generateContent?key=${apiKey}`;
+            
+            // Instrucción para la IA: Super Resolución y Nítidez
+            const systemPrompt = "Eres un experto en super resolución y restauración de imágenes. Tu tarea es mejorar la calidad de la imagen proporcionada: hazla más nítida, elimina el desenfoque, y aumenta su resolución para que parezca una imagen de alta calidad, lista para imprimir.";
+
+            const userPrompt = "Mejora la calidad de esta imagen para convertirla en alta resolución (4K) y eliminar el ruido/desenfoque. Quiero una versión mejorada de la imagen original.";
+            
+            const payload = {
+                contents: [{
+                    parts: [
+                        { text: userPrompt },
+                        {
+                            inlineData: {
+                                mimeType: currentImageMimeType,
+                                data: currentImageBase64
+                            }
+                        }
+                    ]
+                }],
+                generationConfig: {
+                    responseModalities: ['TEXT', 'IMAGE']
+                },
+                systemInstruction: {
+                    parts: [{ text: systemPrompt }]
+                },
+            };
+
+            try {
+                const response = await fetchWithRetry(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                
+                const result = await response.json();
+
+                // Extraer los datos base64 de la imagen generada por la IA
+                const base64Data = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData)?.inlineData?.data;
+
+                if (!base64Data) {
+                    // Si no hay datos de imagen, puede haber un error o un texto de respuesta
+                    const errorText = result?.candidates?.[0]?.content?.parts?.[0]?.text || "No se pudo obtener la imagen de la IA.";
+                    throw new Error(errorText);
+                }
+
+                const imageUrl = `data:${currentImageMimeType};base64,${base64Data}`;
+                
+                // Mostrar la imagen mejorada en la UI
+                processedImageContainer.innerHTML = ''; // Limpiar el mensaje de carga
+                processedImage.src = imageUrl;
+                processedImage.classList.remove('hidden');
+                imageTitle.classList.remove('hidden');
+
+
+                // 3. Descarga Automática
+                const a = document.createElement('a');
+                a.href = imageUrl;
+                a.download = 'imagen_mejorada_ia_' + Date.now() + '.png';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+
+                // Finaliza el proceso en la UI
+                messageBox.textContent = '✅ ¡Proceso completado! La imagen mejorada se ha descargado automáticamente.';
+                messageBox.classList.remove('hidden');
+
+            } catch (error) {
+                processedImageContainer.innerHTML = `<p class="text-center text-red-600 py-10">Error en el procesamiento: ${error.message}</p>`;
+                displayError(`No se pudo procesar la imagen. Intenta de nuevo o con otro archivo.`);
+                console.error('Error durante la llamada a la API de Gemini:', error);
+            } finally {
+                processButton.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
